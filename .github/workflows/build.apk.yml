@@ -1,6 +1,5 @@
 name: Build APK
 
-# Builds the BricknBall Android app from index.html and publishes the APK under "Releases".
 on:
   push:
     branches: [main, master]
@@ -12,42 +11,77 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Create the Android project around index.html
+      - name: Create Android project
+        shell: bash
         run: |
-          set -e
-          test -f index.html || { echo "index.html is missing from the repository"; exit 1; }
-          mkdir -p android/app/src/main/assets android/app/src/main/java/com/jarif/bricknball android/app/src/main/res/values
-          cat > android/settings.gradle <<'__EOF__'
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          set -euo pipefail
+
+          test -f index.html || {
+            echo "ERROR: index.html is missing from the repository"
+            exit 1
+          }
+
+          mkdir -p android/app/src/main/assets
+          mkdir -p android/app/src/main/java/com/jarif/bricknball
+          mkdir -p android/app/src/main/res/values
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
           rootProject.name = "BricknBall"
           include(":app")
-          __EOF__
-          cat > android/build.gradle <<'__EOF__'
-          plugins { id 'com.android.application' version '8.5.2' apply false }
-          __EOF__
-          cat > android/gradle.properties <<'__EOF__'
+          EOF
+
+          cat > android/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+
+          cat > android/gradle.properties <<'EOF'
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.nonTransitiveRClass=true
-          __EOF__
-          cat > android/app/src/main/AndroidManifest.xml <<'__EOF__'
+          EOF
+
+          cat > android/app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
               <uses-permission android:name="android.permission.VIBRATE" />
+
               <application
                   android:allowBackup="true"
                   android:hardwareAccelerated="true"
@@ -55,20 +89,24 @@ jobs:
                   android:roundIcon="@mipmap/ic_launcher_round"
                   android:label="BricknBall"
                   android:theme="@style/AppTheme">
+
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
                       android:screenOrientation="portrait"
                       android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout">
+
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
+
                   </activity>
               </application>
           </manifest>
-          __EOF__
-          cat > android/app/src/main/res/values/styles.xml <<'__EOF__'
+          EOF
+
+          cat > android/app/src/main/res/values/styles.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
@@ -76,10 +114,12 @@ jobs:
                   <item name="android:statusBarColor">@color/bg</item>
                   <item name="android:navigationBarColor">@color/bg</item>
               </style>
+
               <color name="bg">#16181D</color>
           </resources>
-          __EOF__
-          cat > android/app/src/main/java/com/jarif/bricknball/MainActivity.java <<'__EOF__'
+          EOF
+
+          cat > android/app/src/main/java/com/jarif/bricknball/MainActivity.java <<'EOF'
           package com.jarif.bricknball;
 
           import android.app.Activity;
@@ -94,34 +134,41 @@ jobs:
           import android.webkit.WebViewClient;
 
           public class MainActivity extends Activity {
+
               private WebView web;
 
-              // Back button: close a window, pause a running game, go back to the menu, or exit from the home screen.
               private static final String JS_BACK =
-                  "(function(){var pn=document.getElementById('pn');"
-                  + "if(pn.classList.contains('on')){pn.click();return 'h';}"
-                  + "if(typeof G!=='undefined'&&G&&(G.st==='ready'||G.st==='play')){ACT.pause();return 'h';}"
-                  + "if(document.getElementById('menu').classList.contains('on'))return 'x';"
-                  + "ACT.home();return 'h';})()";
+                  "(function(){"
+                  + "var pn=document.getElementById('pn');"
+                  + "if(pn && pn.classList.contains('on')){pn.click();return 'h';}"
+                  + "if(typeof G!=='undefined'&&G&&(G.st==='ready'||G.st==='play')){"
+                  + "if(typeof ACT!=='undefined'&&ACT.pause){ACT.pause();}return 'h';}"
+                  + "var menu=document.getElementById('menu');"
+                  + "if(menu && menu.classList.contains('on'))return 'x';"
+                  + "if(typeof ACT!=='undefined'&&ACT.home){ACT.home();}"
+                  + "return 'h';"
+                  + "})()";
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+
                   Window w = getWindow();
                   w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
                   if (Build.VERSION.SDK_INT >= 28) {
                       w.getAttributes().layoutInDisplayCutoutMode =
                           WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                   }
+
                   web = new WebView(this);
                   web.setBackgroundColor(Color.parseColor("#16181d"));
                   web.setOverScrollMode(View.OVER_SCROLL_NEVER);
                   web.setLongClickable(false);
                   web.setHapticFeedbackEnabled(false);
-                  web.setOnLongClickListener(new View.OnLongClickListener() {
-                      @Override
-                      public boolean onLongClick(View v) { return true; }
-                  });
+
+                  web.setOnLongClickListener(v -> true);
+
                   WebSettings s = web.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
@@ -129,9 +176,12 @@ jobs:
                   s.setAllowFileAccess(true);
                   s.setSupportZoom(false);
                   s.setBuiltInZoomControls(false);
+
                   web.setWebViewClient(new WebViewClient());
+
                   setContentView(web);
                   web.loadUrl("file:///android_asset/index.html");
+
                   hideBars();
               }
 
@@ -143,7 +193,8 @@ jobs:
                       | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                       | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                       | View.SYSTEM_UI_FLAG_FULLSCREEN
-                      | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                      | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                  );
               }
 
               @Override
@@ -152,18 +203,32 @@ jobs:
                   if (hasFocus) hideBars();
               }
 
-              // Tell the game when the app goes to the background so music stops and a running game pauses.
               private void setHidden(boolean hidden) {
+                  if (web == null) return;
+
                   web.evaluateJavascript(
-                      "(function(){Object.defineProperty(document,'hidden',{value:" + hidden
-                      + ",configurable:true});document.dispatchEvent(new Event('visibilitychange'));})()", null);
+                      "(function(){"
+                      + "Object.defineProperty(document,'hidden',{value:"
+                      + hidden
+                      + ",configurable:true});"
+                      + "document.dispatchEvent(new Event('visibilitychange'));"
+                      + "})()",
+                      null
+                  );
               }
 
               @Override
               protected void onPause() {
-                  web.evaluateJavascript(
-                      "if(typeof ACT!=='undefined'&&typeof G!=='undefined'&&G&&(G.st==='ready'||G.st==='play'))ACT.pause();", null);
-                  setHidden(true);
+                  if (web != null) {
+                      web.evaluateJavascript(
+                          "if(typeof ACT!=='undefined'&&typeof G!=='undefined'&&G"
+                          + "&&(G.st==='ready'||G.st==='play'))ACT.pause();",
+                          null
+                      );
+
+                      setHidden(true);
+                  }
+
                   super.onPause();
               }
 
@@ -176,23 +241,39 @@ jobs:
               @Override
               @SuppressWarnings("deprecation")
               public void onBackPressed() {
+                  if (web == null) {
+                      finish();
+                      return;
+                  }
+
                   web.evaluateJavascript(JS_BACK, value -> {
-                      if ("\"x\"".equals(value)) finish();
+                      if ("\"x\"".equals(value)) {
+                          finish();
+                      }
                   });
               }
 
               @Override
               protected void onDestroy() {
-                  if (web != null) web.destroy();
+                  if (web != null) {
+                      web.destroy();
+                      web = null;
+                  }
+
                   super.onDestroy();
               }
           }
-          __EOF__
-          cat > android/app/build.gradle <<'__EOF__'
-          plugins { id 'com.android.application' }
+          EOF
+
+          cat > android/app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
           android {
               namespace 'com.jarif.bricknball'
               compileSdk 34
+
               defaultConfig {
                   applicationId 'com.jarif.bricknball'
                   minSdk 24
@@ -200,100 +281,130 @@ jobs:
                   versionCode 1
                   versionName '1.0'
               }
-              signingConfigs { debug { storeFile file('debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
-              buildTypes { release { minifyEnabled false } }
-              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
           }
-          __EOF__
-          # debug signing key (same key every build so new builds install over old ones)
-          base64 -d > android/app/debug.keystore <<'__B64__'
-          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
-          KEcEFBrWmxq7Zla13GE70Oli/hvv/dDSAgInEA==
-          __B64__
-          # game page: drop the online font link (the app has no internet permission)
-          grep -v 'fonts.googleapis.com' index.html > android/app/src/main/assets/index.html
-          pip install --quiet pillow
-          python3 - <<'__PY__'
+          EOF
+
+          # Package the original game as an offline Android asset.
+          grep -v 'fonts.googleapis.com' index.html \
+            > android/app/src/main/assets/index.html
+
+          test -s android/app/src/main/assets/index.html
+
+          # Generate application icons.
+          python3 -m pip install --quiet pillow
+
+          python3 - <<'PY'
           from PIL import Image, ImageDraw
           import os
-          def icon(size,pad=0.04,round_=False):
-              S=1024;im=Image.new('RGBA',(S,S),(22,24,29,255));d=ImageDraw.Draw(im)
-              m=int(S*pad);u=(S-2*m)/512
-              X=lambda v:m+v*u
-              for x,c in [(86,(59,130,246)),(191,(245,185,66)),(296,(59,130,246))]:
-                  d.rounded_rectangle([X(x),X(120),X(x+104),X(196)],radius=18*u,fill=c)
-              for k in range(5): d.ellipse([X(250),X(215+k*30)-4*u,X(250)+8*u,X(215+k*30)+4*u],fill=(34,211,238,255))
-              d.ellipse([X(222),X(366),X(290),X(434)],fill=(34,211,238,255))
-              d.rounded_rectangle([X(176),X(452),X(336),X(470)],radius=9*u,fill=(232,234,238,255))
-              if round_:
-                  mk=Image.new('L',(S,S),0);ImageDraw.Draw(mk).ellipse([0,0,S,S],fill=255);im.putalpha(mk)
-              return im.resize((size,size),Image.LANCZOS)
-          for n,sz in dict(mdpi=48,hdpi=72,xhdpi=96,xxhdpi=144,xxxhdpi=192).items():
-              p=f'android/app/src/main/res/mipmap-{n}';os.makedirs(p,exist_ok=True)
-              icon(sz).save(p+'/ic_launcher.png');icon(sz,round_=True).save(p+'/ic_launcher_round.png')
-          __PY__
 
-      - name: Build the APK
+          def icon(size, round_=False):
+              S = 1024
+              im = Image.new('RGBA', (S, S), (22, 24, 29, 255))
+              d = ImageDraw.Draw(im)
+
+              m = int(S * 0.04)
+              u = (S - 2 * m) / 512
+              X = lambda v: m + v * u
+
+              for x, c in [
+                  (86, (59, 130, 246)),
+                  (191, (245, 185, 66)),
+                  (296, (59, 130, 246))
+              ]:
+                  d.rounded_rectangle(
+                      [X(x), X(120), X(x+104), X(196)],
+                      radius=int(18*u),
+                      fill=c
+                  )
+
+              for k in range(5):
+                  d.ellipse(
+                      [X(250), X(215+k*30)-4*u,
+                       X(250)+8*u, X(215+k*30)+4*u],
+                      fill=(34, 211, 238, 255)
+                  )
+
+              d.ellipse(
+                  [X(222), X(366), X(290), X(434)],
+                  fill=(34, 211, 238, 255)
+              )
+
+              d.rounded_rectangle(
+                  [X(176), X(452), X(336), X(470)],
+                  radius=int(9*u),
+                  fill=(232, 234, 238, 255)
+              )
+
+              if round_:
+                  mask = Image.new('L', (S, S), 0)
+                  ImageDraw.Draw(mask).ellipse(
+                      [0, 0, S-1, S-1],
+                      fill=255
+                  )
+                  im.putalpha(mask)
+
+              return im.resize((size, size), Image.LANCZOS)
+
+          sizes = {
+              'mdpi': 48,
+              'hdpi': 72,
+              'xhdpi': 96,
+              'xxhdpi': 144,
+              'xxxhdpi': 192
+          }
+
+          for density, size in sizes.items():
+              path = f'android/app/src/main/res/mipmap-{density}'
+              os.makedirs(path, exist_ok=True)
+
+              icon(size).save(path + '/ic_launcher.png')
+              icon(size, True).save(path + '/ic_launcher_round.png')
+          PY
+
+      - name: Build APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
 
-      - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk BricknBall.apk
+      - name: Verify and name APK
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - uses: actions/upload-artifact@v4
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+
+          test -s "$APK"
+
+          cp "$APK" BricknBall.apk
+
+          ls -lh BricknBall.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: BricknBall-apk
           path: BricknBall.apk
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Publish a release with a direct download link
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${{ github.run_number }}" BricknBall.apk \
             --title "BricknBall build ${{ github.run_number }}" \
-            --notes "Tap BricknBall.apk to download, then open it to install."
+            --notes "BricknBall V1 - Offline Android release."
