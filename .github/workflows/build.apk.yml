@@ -1,3 +1,4 @@
+
 name: Build APK
 
 on:
@@ -14,16 +15,26 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Accept remaining Android SDK licenses
+        shell: bash
+        run: |
+          set -e
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -36,7 +47,7 @@ jobs:
           set -euo pipefail
 
           test -f index.html || {
-            echo "ERROR: index.html is missing from the repository"
+            echo "ERROR: index.html is missing"
             exit 1
           }
 
@@ -114,7 +125,6 @@ jobs:
                   <item name="android:statusBarColor">@color/bg</item>
                   <item name="android:navigationBarColor">@color/bg</item>
               </style>
-
               <color name="bg">#16181D</color>
           </resources>
           EOF
@@ -142,7 +152,8 @@ jobs:
                   + "var pn=document.getElementById('pn');"
                   + "if(pn && pn.classList.contains('on')){pn.click();return 'h';}"
                   + "if(typeof G!=='undefined'&&G&&(G.st==='ready'||G.st==='play')){"
-                  + "if(typeof ACT!=='undefined'&&ACT.pause){ACT.pause();}return 'h';}"
+                  + "if(typeof ACT!=='undefined'&&ACT.pause){ACT.pause();}"
+                  + "return 'h';}"
                   + "var menu=document.getElementById('menu');"
                   + "if(menu && menu.classList.contains('on'))return 'x';"
                   + "if(typeof ACT!=='undefined'&&ACT.home){ACT.home();}"
@@ -166,7 +177,6 @@ jobs:
                   web.setOverScrollMode(View.OVER_SCROLL_NEVER);
                   web.setLongClickable(false);
                   web.setHapticFeedbackEnabled(false);
-
                   web.setOnLongClickListener(v -> true);
 
                   WebSettings s = web.getSettings();
@@ -209,8 +219,7 @@ jobs:
                   web.evaluateJavascript(
                       "(function(){"
                       + "Object.defineProperty(document,'hidden',{value:"
-                      + hidden
-                      + ",configurable:true});"
+                      + hidden + ",configurable:true});"
                       + "document.dispatchEvent(new Event('visibilitychange'));"
                       + "})()",
                       null
@@ -225,10 +234,8 @@ jobs:
                           + "&&(G.st==='ready'||G.st==='play'))ACT.pause();",
                           null
                       );
-
                       setHidden(true);
                   }
-
                   super.onPause();
               }
 
@@ -247,9 +254,7 @@ jobs:
                   }
 
                   web.evaluateJavascript(JS_BACK, value -> {
-                      if ("\"x\"".equals(value)) {
-                          finish();
-                      }
+                      if ("\"x\"".equals(value)) finish();
                   });
               }
 
@@ -259,7 +264,6 @@ jobs:
                       web.destroy();
                       web = null;
                   }
-
                   super.onDestroy();
               }
           }
@@ -286,7 +290,6 @@ jobs:
                   debug {
                       minifyEnabled false
                   }
-
                   release {
                       minifyEnabled false
                   }
@@ -299,7 +302,7 @@ jobs:
           }
           EOF
 
-          # Package the original game as an offline Android asset.
+          # Package the offline game.
           grep -v 'fonts.googleapis.com' index.html \
             > android/app/src/main/assets/index.html
 
@@ -316,7 +319,6 @@ jobs:
               S = 1024
               im = Image.new('RGBA', (S, S), (22, 24, 29, 255))
               d = ImageDraw.Draw(im)
-
               m = int(S * 0.04)
               u = (S - 2 * m) / 512
               X = lambda v: m + v * u
@@ -328,8 +330,7 @@ jobs:
               ]:
                   d.rounded_rectangle(
                       [X(x), X(120), X(x+104), X(196)],
-                      radius=int(18*u),
-                      fill=c
+                      radius=int(18*u), fill=c
                   )
 
               for k in range(5):
@@ -353,8 +354,7 @@ jobs:
               if round_:
                   mask = Image.new('L', (S, S), 0)
                   ImageDraw.Draw(mask).ellipse(
-                      [0, 0, S-1, S-1],
-                      fill=255
+                      [0, 0, S-1, S-1], fill=255
                   )
                   im.putalpha(mask)
 
@@ -371,7 +371,6 @@ jobs:
           for density, size in sizes.items():
               path = f'android/app/src/main/res/mipmap-{density}'
               os.makedirs(path, exist_ok=True)
-
               icon(size).save(path + '/ic_launcher.png')
               icon(size, True).save(path + '/ic_launcher_round.png')
           PY
@@ -384,13 +383,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
-
           test -s "$APK"
-
           cp "$APK" BricknBall.apk
-
           ls -lh BricknBall.apk
 
       - name: Upload APK artifact
