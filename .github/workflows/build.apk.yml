@@ -74,12 +74,17 @@ jobs:
           package com.jarif.bricknball;
 
           import android.app.Activity;
+          import android.content.Context;
           import android.graphics.Color;
+          import android.media.AudioAttributes;
           import android.os.Build;
           import android.os.Bundle;
+          import android.os.VibrationEffect;
+          import android.os.Vibrator;
           import android.view.View;
           import android.view.Window;
           import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
@@ -122,8 +127,47 @@ jobs:
                   s.setBuiltInZoomControls(false);
                   web.setWebViewClient(new WebViewClient());
                   setContentView(web);
+                  web.addJavascriptInterface(new Haptics(), "BNB");
                   web.loadUrl("file:///android_asset/index.html");
                   hideBars();
+              }
+
+              // Native haptics for the game. The ALARM usage lets vibration through Do Not Disturb.
+              private class Haptics {
+                  @JavascriptInterface
+                  public void vibrate(String csv, int amp, boolean alarm) {
+                      try {
+                          String[] parts = csv.split(",");
+                          if (parts.length == 0 || parts.length > 24) return;
+                          long[] t = new long[parts.length + 1];
+                          t[0] = 0;
+                          for (int i = 0; i < parts.length; i++) {
+                              t[i + 1] = Math.max(1L, Math.min(2000L, Long.parseLong(parts[i].trim())));
+                          }
+                          Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                          if (v == null || !v.hasVibrator()) return;
+                          AudioAttributes aa = new AudioAttributes.Builder()
+                              .setUsage(alarm ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                              .build();
+                          if (Build.VERSION.SDK_INT >= 26) {
+                              VibrationEffect effect;
+                              if (v.hasAmplitudeControl()) {
+                                  int[] a = new int[t.length];
+                                  int level = Math.max(1, Math.min(255, amp));
+                                  for (int i = 1; i < a.length; i += 2) a[i] = level; // odd slots are "on"
+                                  effect = VibrationEffect.createWaveform(t, a, -1);
+                              } else {
+                                  effect = VibrationEffect.createWaveform(t, -1);
+                              }
+                              v.vibrate(effect, aa);
+                          } else {
+                              v.vibrate(t, -1, aa);
+                          }
+                      } catch (Exception ignored) {
+                          // never let a vibration problem crash the game
+                      }
+                  }
               }
 
               @SuppressWarnings("deprecation")
